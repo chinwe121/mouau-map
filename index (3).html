@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>MOUAU Smart Campus Map</title>
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" />
+<style>
+:root{
+  --bg:#0b121a;
+  --panel:#121d28;
+  --panel2:#18283a;
+  --line:#27384a;
+  --accent:#4CAF82;
+  --accent-dim:rgba(76,175,130,0.18);
+  --road:#ff7a6b;
+  --footpath:#f0c040;
+  --text:#e8f0f8;
+  --muted:#7a93ab;
+  --warn:#f0c040;
+  --err:#e25c4a;
+}
+*{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent;}
+html,body{height:100%;}
+body{font-family:-apple-system,'Segoe UI',Arial,sans-serif;background:var(--bg);color:var(--text);overflow:hidden;}
+#map{position:fixed;inset:0;z-index:1;background:var(--bg);}
+
+/* SEARCH */
+#topbar{position:fixed;top:12px;left:12px;right:12px;z-index:500;}
+#search-box{display:flex;align-items:center;gap:10px;background:var(--panel2);border:1px solid var(--line);
+  border-radius:14px;height:48px;padding:0 14px;box-shadow:0 4px 20px rgba(0,0,0,0.6);}
+#search-box .s-icon{color:var(--accent);font-size:16px;flex-shrink:0;}
+#search-input{flex:1;background:none;border:none;outline:none;color:var(--text);font-size:15px;}
+#search-input::placeholder{color:#4a5e72;}
+#search-clear{display:none;color:#4a5e72;font-size:18px;cursor:pointer;padding:4px;}
+
+#search-results{position:fixed;top:72px;left:12px;right:12px;z-index:499;background:var(--panel2);
+  border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 32px rgba(0,0,0,0.6);
+  max-height:300px;overflow-y:auto;display:none;}
+.sri{display:flex;align-items:center;gap:12px;padding:12px 16px;cursor:pointer;border-bottom:1px solid var(--line);}
+.sri:last-child{border-bottom:none;}
+.sri:active,.sri:hover{background:var(--line);}
+.sri-dot{width:8px;height:8px;border-radius:50%;flex-shrink:0;}
+.sri-dot.b{background:var(--accent);}
+.sri-dot.a{background:#7aa6ff;}
+.sri-dot.z{background:var(--footpath);}
+.sri-name{font-size:14px;font-weight:600;color:var(--text);}
+.sri-cat{font-size:11px;color:var(--muted);margin-top:2px;}
+
+/* CONTROLS */
+#map-controls{position:fixed;right:12px;top:72px;z-index:400;display:flex;flex-direction:column;gap:8px;}
+.mc-btn{width:40px;height:40px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  color:var(--text);font-size:16px;cursor:pointer;display:flex;align-items:center;justify-content:center;
+  box-shadow:0 2px 10px rgba(0,0,0,0.4);}
+.mc-btn.on{background:var(--accent);border-color:var(--accent);color:#06291a;}
+
+#fab-locate{position:fixed;bottom:28px;right:16px;z-index:400;width:50px;height:50px;background:var(--accent);
+  border:none;border-radius:50%;color:#06291a;font-size:20px;cursor:pointer;
+  box-shadow:0 4px 18px rgba(76,175,130,0.5);display:flex;align-items:center;justify-content:center;}
+#fab-locate:active{transform:scale(0.93);}
+
+/* LABELS */
+.bld-label{background:transparent!important;border:none!important;box-shadow:none!important;
+  font-size:10.5px!important;font-weight:600!important;color:#fff!important;
+  text-shadow:0 0 3px rgba(0,0,0,0.95),0 0 5px rgba(0,0,0,0.95)!important;
+  white-space:nowrap!important;pointer-events:none!important;}
+.bld-label.major{font-size:11.5px!important;font-weight:700!important;}
+.area-label{background:transparent!important;border:none!important;box-shadow:none!important;
+  font-size:10px!important;font-weight:700!important;color:var(--footpath)!important;
+  text-shadow:0 0 3px rgba(0,0,0,0.95),0 0 5px rgba(0,0,0,0.95)!important;
+  text-transform:uppercase;letter-spacing:0.4px;white-space:nowrap!important;pointer-events:none!important;}
+.ap-label{background:var(--panel2)!important;border:1px solid var(--line)!important;color:#7aa6ff!important;
+  font-size:9.5px!important;border-radius:4px!important;box-shadow:none!important;font-weight:600!important;
+  padding:1px 5px!important;}
+
+/* POPUP */
+.bpop{width:272px;}
+.bpop-img{width:100%;height:135px;object-fit:cover;display:block;}
+.bpop-noimg{width:100%;height:80px;background:linear-gradient(135deg,var(--panel2),var(--bg));
+  display:flex;align-items:center;justify-content:center;font-size:32px;}
+.bpop-body{padding:13px 15px 15px;background:var(--panel2);}
+.bpop-name{font-size:15px;font-weight:700;color:var(--text);margin-bottom:5px;line-height:1.3;}
+.bpop-cat{display:inline-block;padding:3px 9px;border-radius:11px;font-size:9.5px;font-weight:700;
+  background:var(--accent-dim);color:var(--accent);margin-bottom:8px;text-transform:uppercase;letter-spacing:0.4px;}
+.bpop-cat.area{background:rgba(240,192,64,0.15);color:var(--footpath);}
+.bpop-cat.ap{background:rgba(122,166,255,0.15);color:#7aa6ff;}
+.bpop-desc{font-size:11.5px;color:#9fb0bf;line-height:1.55;margin-bottom:12px;}
+.bpop-nav-btn{width:100%;padding:10px;background:var(--accent);color:#06291a;border:none;border-radius:11px;
+  font-size:13.5px;font-weight:700;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:7px;}
+.bpop-nav-btn:active{background:#3d9e6f;}
+
+.leaflet-popup-content-wrapper{padding:0!important;border-radius:15px!important;overflow:hidden;
+  background:var(--panel2)!important;box-shadow:0 8px 32px rgba(0,0,0,0.7)!important;border:1px solid var(--line);}
+.leaflet-popup-content{margin:0!important;width:auto!important;}
+.leaflet-popup-tip{background:var(--panel2)!important;}
+.leaflet-popup-close-button{color:#7a9bb8!important;top:7px!important;right:7px!important;font-size:17px!important;}
+.leaflet-control-attribution{background:rgba(15,25,35,0.6)!important;color:#5a7a95!important;font-size:9px!important;}
+.leaflet-control-attribution a{color:#7a9bb8!important;}
+.leaflet-control-zoom{border:1px solid var(--line)!important;border-radius:10px!important;overflow:hidden;}
+.leaflet-control-zoom-in,.leaflet-control-zoom-out{background:var(--panel2)!important;color:var(--text)!important;
+  border-bottom:1px solid var(--line)!important;}
+.leaflet-control-zoom-in:hover,.leaflet-control-zoom-out:hover{background:var(--line)!important;}
+
+/* BANNERS */
+#offcampus-banner{position:fixed;top:68px;left:12px;right:12px;z-index:450;background:#3a2a14;
+  border:1px solid #6b4a1f;color:var(--footpath);border-radius:12px;padding:10px 14px;font-size:11.5px;
+  display:none;box-shadow:0 4px 16px rgba(0,0,0,0.5);line-height:1.5;}
+
+/* ROUTE PANEL */
+#route-panel{position:fixed;bottom:0;left:0;right:0;z-index:600;background:var(--panel);
+  border-radius:20px 20px 0 0;padding:14px 16px 26px;box-shadow:0 -8px 32px rgba(0,0,0,0.6);
+  display:none;max-height:55vh;overflow-y:auto;border-top:1px solid var(--line);}
+#route-handle{width:38px;height:4px;background:var(--line);border-radius:2px;margin:0 auto 13px;}
+#route-header{display:flex;justify-content:space-between;align-items:flex-start;margin-bottom:11px;}
+#route-dest{font-size:15.5px;font-weight:700;color:var(--accent);line-height:1.3;}
+#route-meta{font-size:11.5px;color:var(--muted);margin-top:4px;}
+#route-close{width:30px;height:30px;background:var(--line);border:none;border-radius:50%;color:var(--text);
+  font-size:15px;cursor:pointer;display:flex;align-items:center;justify-content:center;flex-shrink:0;margin-left:10px;}
+
+#disconnect-note{font-size:11.5px;color:var(--err);background:rgba(226,92,74,0.1);border:1px solid rgba(226,92,74,0.3);
+  border-radius:9px;padding:9px 11px;margin-bottom:10px;display:none;line-height:1.55;}
+#offnetwork-note{font-size:11px;color:var(--footpath);background:rgba(240,192,64,0.1);border:1px solid rgba(240,192,64,0.25);
+  border-radius:9px;padding:8px 10px;margin-bottom:10px;display:none;line-height:1.5;}
+
+#voice-row{display:flex;align-items:center;gap:10px;padding:9px 13px;background:var(--panel2);
+  border-radius:10px;margin-bottom:10px;border:1px solid var(--line);}
+#voice-row span{font-size:12.5px;color:var(--text);flex:1;}
+#voice-toggle{width:40px;height:23px;background:var(--line);border-radius:12px;position:relative;cursor:pointer;
+  transition:background 0.2s;border:none;flex-shrink:0;}
+#voice-toggle.on{background:var(--accent);}
+#voice-toggle::after{content:'';position:absolute;width:17px;height:17px;background:#fff;border-radius:50%;
+  top:3px;left:3px;transition:transform 0.2s;}
+#voice-toggle.on::after{transform:translateX(17px);}
+
+#step-nav{display:flex;gap:8px;margin-bottom:8px;}
+.step-nav-btn{flex:1;padding:9px;background:var(--panel2);border:1px solid var(--line);border-radius:10px;
+  color:var(--text);font-size:12.5px;font-weight:600;cursor:pointer;text-align:center;}
+.step-nav-btn:disabled{opacity:0.4;}
+.step-nav-btn.primary{background:var(--accent);color:#06291a;border-color:var(--accent);}
+
+#steps-list{list-style:none;}
+#steps-list li{display:flex;align-items:flex-start;gap:11px;padding:10px 7px;border-bottom:1px solid var(--line);
+  font-size:12.5px;color:var(--text);line-height:1.5;border-radius:8px;}
+#steps-list li:last-child{border-bottom:none;}
+#steps-list li.current{background:var(--accent-dim);}
+.snum{width:22px;height:22px;background:var(--line);border-radius:50%;display:flex;align-items:center;
+  justify-content:center;font-size:10.5px;font-weight:700;color:var(--accent);flex-shrink:0;margin-top:1px;}
+.snum.current{background:var(--accent);color:#06291a;}
+.sdist{font-size:10.5px;color:var(--muted);margin-top:3px;}
+
+/* LOADING */
+#loading{position:fixed;inset:0;background:var(--bg);z-index:2000;display:flex;flex-direction:column;
+  align-items:center;justify-content:center;gap:16px;}
+#loading-title{font-size:25px;font-weight:900;color:var(--accent);letter-spacing:2px;}
+#loading-sub{font-size:12.5px;color:var(--muted);text-align:center;padding:0 30px;}
+.spin{width:44px;height:44px;border:3px solid var(--panel2);border-top-color:var(--accent);border-radius:50%;
+  animation:sp 0.7s linear infinite;}
+@keyframes sp{to{transform:rotate(360deg);}}
+
+/* TOAST */
+#toast{position:fixed;bottom:92px;left:50%;transform:translateX(-50%);z-index:700;padding:9px 18px;
+  border-radius:22px;font-size:12.5px;display:none;box-shadow:0 4px 16px rgba(0,0,0,0.4);
+  color:#fff;max-width:88vw;text-align:center;}
+
+/* USER / DEST DOTS */
+.user-dot{position:relative;width:18px;height:18px;}
+.user-pulse{position:absolute;inset:0;background:rgba(76,175,130,0.35);border-radius:50%;
+  animation:pulse 1.6s ease-out infinite;}
+.user-core{position:absolute;inset:4px;background:var(--accent);border-radius:50%;border:2px solid #fff;}
+@keyframes pulse{0%{transform:scale(1);opacity:1;}100%{transform:scale(2.6);opacity:0;}}
+.dest-dot{width:11px;height:11px;background:#fff;border:2.5px solid var(--accent);border-radius:50%;
+  box-shadow:0 0 0 3px rgba(76,175,130,0.22);}
+</style>
+</head>
+<body>
+
+<div id="loading">
+  <div class="spin"></div>
+  <div id="loading-title">MOUAU</div>
+  <div id="loading-sub">Loading smart campus map...</div>
+</div>
+
+<div id="map"></div>
+
+<div id="topbar">
+  <div id="search-box">
+    <span class="s-icon">🔍</span>
+    <input id="search-input" type="text" placeholder="Search buildings, areas, facilities..." autocomplete="off" />
+    <span id="search-clear" onclick="clearSearch()">✕</span>
+  </div>
+</div>
+<div id="search-results"></div>
+<div id="offcampus-banner"></div>
+
+<div id="map-controls">
+  <button class="mc-btn" id="btn-dark" title="Dark map" onclick="setBasemap('dark')">🌙</button>
+  <button class="mc-btn" id="btn-sat" title="Satellite" onclick="setBasemap('sat')">🛰</button>
+  <button class="mc-btn" id="btn-net" title="Toggle path network" onclick="toggleNetwork()">🛤️</button>
+</div>
+
+<button id="fab-locate" onclick="locateMe(false)">📍</button>
+
+<div id="route-panel">
+  <div id="route-handle"></div>
+  <div id="route-header">
+    <div>
+      <div id="route-dest">Navigating...</div>
+      <div id="route-meta"></div>
+    </div>
+    <button id="route-close" onclick="closeRoute()">✕</button>
+  </div>
+  <div id="disconnect-note"></div>
+  <div id="offnetwork-note"></div>
+  <div id="voice-row">
+    <span>🔊 Voice directions</span>
+    <button id="voice-toggle" onclick="toggleVoice()"></button>
+  </div>
+  <div id="step-nav">
+    <button class="step-nav-btn" id="prev-step" onclick="changeStep(-1)">◀ Prev</button>
+    <button class="step-nav-btn primary" id="next-step" onclick="changeStep(1)">Next ▶</button>
+  </div>
+  <ul id="steps-list"></ul>
+</div>
+
+<div id="toast"></div>
+
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+
+<script>
+/* ============================================================
+   CONFIG
+============================================================ */
+const CFG = {
+  dataPath: 'data/',
+  files: {
+    buildings:    'buildings.geojson',
+    footpaths:    'footpaths.geojson',
+    roads:        'roads.geojson',
+    areas:        'areas.geojson',
+    accessPoints: 'access_points.geojson'
+  },
+  center:  [5.4780, 7.5380],
+  zoom:    16,
+  minZoom: 13,
+  maxZoom: 21,
+  nodeMergeToleranceM: 1.5,     // merge graph nodes within this distance (fixes tiny export precision noise)
+  snapMaxDistM: 400,            // max distance to snap a point onto the path network
+  offCampusThresholdM: 350      // beyond this from the network = treat as "outside campus"
+};
+
+/* ============================================================
+   MAP
+============================================================ */
+const map = L.map('map', {
+  center: CFG.center, zoom: CFG.zoom, minZoom: CFG.minZoom, maxZoom: CFG.maxZoom, zoomControl: true
+});
+map.zoomControl.setPosition('bottomleft');
+
+const basemaps = {
+  dark: L.tileLayer('https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png', {
+    attribution: '&copy; CartoDB &copy; OpenStreetMap', maxZoom: 20
+  }),
+  sat: L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}', {
+    attribution: 'Tiles &copy; Esri', maxZoom: 21
+  })
+};
+let activeBM = 'dark';
+basemaps.dark.addTo(map);
+document.getElementById('btn-dark').classList.add('on');
+
+function setBasemap(key) {
+  if (key === activeBM || !basemaps[key]) return;
+  map.removeLayer(basemaps[activeBM]);
+  basemaps[key].addTo(map);
+  activeBM = key;
+  document.getElementById('btn-dark').classList.toggle('on', key === 'dark');
+  document.getElementById('btn-sat').classList.toggle('on', key === 'sat');
+  if (buildingsLyr) buildingsLyr.setStyle(buildingStyle());
+}
+function buildingStyle() {
+  return activeBM === 'sat'
+    ? { color: 'rgba(255,255,255,0.55)', weight: 1.2, fillColor: '#4CAF82', fillOpacity: 0.22 }
+    : { color: 'rgba(76,175,130,0.45)',  weight: 1,   fillColor: '#4CAF82', fillOpacity: 0.14 };
+}
+
+let networkVisible = true;
+let roadsLyr = null, footpathsLyr = null;
+function toggleNetwork() {
+  networkVisible = !networkVisible;
+  document.getElementById('btn-net').classList.toggle('on', networkVisible);
+  [roadsLyr, footpathsLyr].forEach(lyr => {
+    if (!lyr) return;
+    lyr.eachLayer(l => {
+      const op = networkVisible ? (l._origOpacity ?? 0.7) : 0;
+      l.setStyle({ opacity: op });
+    });
+  });
+}
+
+/* ============================================================
+   STATE
+============================================================ */
+let buildingsLyr = null;
+let searchIdx    = [];
+let userMarker   = null, userAccCircle = null, userLatLng = null;
+let routeLine    = null, connectorLines = [], destMarker = null;
+let routeSteps   = [];
+let currentStep  = 0;
+let voiceOn      = false;
+let speech       = window.speechSynthesis || null;
+let labelsTier1  = [], labelsTier2 = [], labelsTier3 = [];
+
+/* Routing graph */
+let nodes    = new Map();   // key -> { coord:[lat,lng], adj: Map(key->dist) }
+let edgeList = [];          // { aKey, bKey, aCoord, bCoord }
+let tempKeys = [];          // temp nodes inserted for current route (cleared each query)
+
+/* ============================================================
+   HELPERS
+============================================================ */
+function prop(p, ...keys) {
+  for (const k of keys) {
+    if (p && p[k] !== undefined && p[k] !== null && String(p[k]).trim() !== '') return p[k];
+  }
+  return '';
+}
+function centroid(feature) {
+  const g = feature.geometry;
+  if (!g) return null;
+  if (g.type === 'Point') return L.latLng(g.coordinates[1], g.coordinates[0]);
+  if (g.type === 'Polygon') return ringCentroid(g.coordinates[0]);
+  if (g.type === 'MultiPolygon') return ringCentroid(g.coordinates[0][0]);
+  return null;
+}
+function ringCentroid(ring) {
+  return L.latLng(ring.reduce((s,c)=>s+c[1],0)/ring.length, ring.reduce((s,c)=>s+c[0],0)/ring.length);
+}
+function haversine(lat1,lon1,lat2,lon2) {
+  const R=6371000, toRad=d=>d*Math.PI/180;
+  const dLat=toRad(lat2-lat1), dLon=toRad(lon2-lon1);
+  const a=Math.sin(dLat/2)**2+Math.cos(toRad(lat1))*Math.cos(toRad(lat2))*Math.sin(dLon/2)**2;
+  return 2*R*Math.asin(Math.sqrt(a));
+}
+function bearing(lat1,lon1,lat2,lon2) {
+  const toRad=d=>d*Math.PI/180, toDeg=r=>r*180/Math.PI;
+  const y=Math.sin(toRad(lon2-lon1))*Math.cos(toRad(lat2));
+  const x=Math.cos(toRad(lat1))*Math.sin(toRad(lat2))-Math.sin(toRad(lat1))*Math.cos(toRad(lat2))*Math.cos(toRad(lon2-lon1));
+  return (toDeg(Math.atan2(y,x))+360)%360;
+}
+function compass(b){const d=['north','northeast','east','southeast','south','southwest','west','northwest'];return d[Math.round(b/45)%8];}
+function turnText(diff){
+  if (diff > 135 || diff < -135) return 'Make a U-turn';
+  if (diff > 45)  return 'Turn right';
+  if (diff > 20)  return 'Bear right';
+  if (diff < -45) return 'Turn left';
+  if (diff < -20) return 'Bear left';
+  return 'Continue straight';
+}
+function toast(msg, color, dur) {
+  const t = document.getElementById('toast');
+  t.textContent = msg; t.style.background = color || '#c0392b'; t.style.display = 'block';
+  clearTimeout(t._t); t._t = setTimeout(()=>t.style.display='none', dur||3000);
+}
+async function fetchJSON(url){ const r=await fetch(url); if(!r.ok) throw new Error('Cannot load '+url); return r.json(); }
+
+/* ============================================================
+   GRAPH CONSTRUCTION (tolerance-merged, like QGIS v.clean snap)
+============================================================ */
+function buildGraph(footpaths, roads) {
+  nodes = new Map(); edgeList = [];
+  const tolM = CFG.nodeMergeToleranceM;
+  const degPerM = 1/111320;
+  const cell = tolM * degPerM;
+  const grid = new Map();   // "gx,gy" -> [keys]
+  const featByNode = new Map();
+
+  function gridKey(lat,lng){ return Math.round(lat/cell)+','+Math.round(lng/cell); }
+
+  function findOrCreate(lat,lng) {
+    const [gx,gy] = gridKey(lat,lng).split(',').map(Number);
+    for (let dx=-1; dx<=1; dx++) for (let dy=-1; dy<=1; dy++) {
+      const bucket = grid.get((gx+dx)+','+(gy+dy));
+      if (!bucket) continue;
+      for (const k of bucket) {
+        const n = nodes.get(k);
+        if (haversine(lat,lng,n.coord[0],n.coord[1]) <= tolM) return k;
+      }
+    }
+    const key = lat.toFixed(7)+','+lng.toFixed(7)+'_'+nodes.size;
+    nodes.set(key, { coord:[lat,lng], adj: new Map() });
+    const gk = gx+','+gy;
+    if (!grid.has(gk)) grid.set(gk, []);
+    grid.get(gk).push(key);
+    return key;
+  }
+
+  function addEdge(lat1,lng1,lat2,lng2,fname) {
+    if (lat1===lat2 && lng1===lng2) return;
+    const k1=findOrCreate(lat1,lng1), k2=findOrCreate(lat2,lng2);
+    if (k1===k2) return;
+    const d = haversine(lat1,lng1,lat2,lng2);
+    const n1=nodes.get(k1), n2=nodes.get(k2);
+    if (!n1.adj.has(k2) || n1.adj.get(k2)>d) n1.adj.set(k2,d);
+    if (!n2.adj.has(k1) || n2.adj.get(k1)>d) n2.adj.set(k1,d);
+    edgeList.push({ aKey:k1, bKey:k2, aCoord:n1.coord, bCoord:n2.coord });
+    [k1,k2].forEach(k => { if(!featByNode.has(k)) featByNode.set(k,new Set()); featByNode.get(k).add(fname); });
+  }
+
+  function ingest(geojson, nameField, typeLabel) {
+    (geojson.features||[]).forEach(f => {
+      const g = f.geometry; if (!g) return;
+      const name = typeLabel+':'+(prop(f.properties, nameField) || ('fid'+f.properties.fid));
+      const lines = g.type==='LineString' ? [g.coordinates] : (g.type==='MultiLineString' ? g.coordinates : []);
+      lines.forEach(coords => {
+        for (let i=0;i<coords.length-1;i++) addEdge(coords[i][1],coords[i][0],coords[i+1][1],coords[i+1][0],name);
+      });
+    });
+  }
+
+  ingest(footpaths, 'footpath_name', 'FOOTPATH');
+  ingest(roads, 'road_name', 'ROAD');
+
+  reportConnectivity(featByNode);
+}
+
+/* connectivity diagnostic -> console, mirrors QGIS-style validation reporting */
+function reportConnectivity(featByNode) {
+  const visited = new Set();
+  const comps = [];
+  for (const k of nodes.keys()) {
+    if (visited.has(k)) continue;
+    const comp = []; const stack=[k]; visited.add(k);
+    while (stack.length) {
+      const u = stack.pop(); comp.push(u);
+      for (const v of nodes.get(u).adj.keys()) if (!visited.has(v)) { visited.add(v); stack.push(v); }
+    }
+    comps.push(comp);
+  }
+  comps.sort((a,b)=>b.length-a.length);
+  console.log('%c[MOUAU MAP] Network connectivity report', 'font-weight:bold;color:#4CAF82');
+  console.log('Total nodes:', nodes.size, '| Total components:', comps.length, '| Main network size:', comps[0]?.length||0);
+  if (comps.length > 1) {
+    console.log('%cIsolated islands (not part of the main network):', 'color:#f0c040');
+    comps.slice(1).forEach((c,i) => {
+      const feats = new Set();
+      c.forEach(k => (featByNode.get(k)||[]).forEach(f=>feats.add(f)));
+      const lat = c.reduce((s,k)=>s+nodes.get(k).coord[0],0)/c.length;
+      const lng = c.reduce((s,k)=>s+nodes.get(k).coord[1],0)/c.length;
+      console.log(`  Island #${i+1}: ${c.length} nodes, near (${lat.toFixed(5)}, ${lng.toFixed(5)}) — ${[...feats].join(', ')}`);
+    });
+  } else {
+    console.log('%cNetwork is fully connected — no isolated islands found.', 'color:#4CAF82');
+  }
+}
+
+/* ============================================================
+   POINT-TO-SEGMENT SNAPPING (Google-Maps style "snap to road")
+============================================================ */
+function closestPointOnSegment(plat,plng, alat,alng, blat,blng) {
+  const dx=blat-alat, dy=blng-alng;
+  const lenSq = dx*dx+dy*dy;
+  if (lenSq === 0) return { lat:alat, lng:alng, t:0 };
+  let t = ((plat-alat)*dx + (plng-alng)*dy)/lenSq;
+  t = Math.max(0, Math.min(1,t));
+  return { lat: alat+t*dx, lng: alng+t*dy, t };
+}
+
+function clearTempNodes() {
+  tempKeys.forEach(k => {
+    const n = nodes.get(k); if (!n) return;
+    for (const nb of n.adj.keys()) { const nbN = nodes.get(nb); if (nbN) nbN.adj.delete(k); }
+    nodes.delete(k);
+  });
+  tempKeys = [];
+}
+
+/* Snap a raw lat/lng to nearest point along any edge; insert a virtual routable node there */
+function snapToNetwork(lat, lng) {
+  if (!edgeList.length) return null;
+  let best = null, bestDist = Infinity;
+  for (const e of edgeList) {
+    const cp = closestPointOnSegment(lat,lng, e.aCoord[0],e.aCoord[1], e.bCoord[0],e.bCoord[1]);
+    const d = haversine(lat,lng, cp.lat,cp.lng);
+    if (d < bestDist) { bestDist = d; best = { ...cp, edge:e }; }
+  }
+  if (!best || bestDist > CFG.snapMaxDistM) return null;
+
+  // insert virtual node on the chosen edge
+  const vKey = 'virtual_' + Math.random().toString(36).slice(2,9);
+  const vNode = { coord:[best.lat,best.lng], adj: new Map() };
+  nodes.set(vKey, vNode);
+  tempKeys.push(vKey);
+
+  const { aKey, bKey, aCoord, bCoord } = best.edge;
+  const dA = haversine(best.lat,best.lng, aCoord[0],aCoord[1]);
+  const dB = haversine(best.lat,best.lng, bCoord[0],bCoord[1]);
+  const nA = nodes.get(aKey), nB = nodes.get(bKey);
+  if (nA) { vNode.adj.set(aKey,dA); nA.adj.set(vKey,dA); }
+  if (nB) { vNode.adj.set(bKey,dB); nB.adj.set(vKey,dB); }
+
+  return { key: vKey, coord: [best.lat,best.lng], distFromQuery: bestDist };
+}
+
+/* ============================================================
+   DIJKSTRA
+============================================================ */
+function dijkstra(startKey, endKey) {
+  const dist = new Map(), prev = new Map(), visited = new Set();
+  dist.set(startKey, 0);
+  while (true) {
+    let u=null, uD=Infinity;
+    for (const [k,d] of dist) if (!visited.has(k) && d<uD) { uD=d; u=k; }
+    if (u===null || u===endKey) break;
+    visited.add(u);
+    const node = nodes.get(u); if (!node) continue;
+    for (const [v,w] of node.adj) {
+      if (visited.has(v)) continue;
+      const alt = uD+w;
+      if (alt < (dist.get(v) ?? Infinity)) { dist.set(v,alt); prev.set(v,u); }
+    }
+  }
+  if (!dist.has(endKey) || dist.get(endKey)===Infinity) return null;
+  const path=[]; let u=endKey;
+  while (u!==undefined) { path.unshift(nodes.get(u).coord); u=prev.get(u); }
+  return { path, distance: dist.get(endKey) };
+}
+
+/* ============================================================
+   ROUTE COMPUTATION
+============================================================ */
+function computeRoute(fromLat, fromLng, toLat, toLng, destName) {
+  clearTempNodes();
+  if (!nodes.size) return { error: 'no-network' };
+
+  const startSnap = snapToNetwork(fromLat, fromLng);
+  const endSnap   = snapToNetwork(toLat, toLng);
+
+  if (!startSnap || !endSnap) {
+    return { error: 'too-far', straightDist: haversine(fromLat,fromLng,toLat,toLng) };
+  }
+
+  const result = dijkstra(startSnap.key, endSnap.key);
+  if (!result) {
+    return {
+      error: 'disconnected',
+      startSnap, endSnap,
+      straightDist: haversine(fromLat,fromLng,toLat,toLng)
+    };
+  }
+
+  const networkPath = result.path;
+  const fullPath = [[fromLat,fromLng], ...networkPath, [toLat,toLng]];
+
+  return {
+    path: fullPath,
+    networkPath,
+    distance: startSnap.distFromQuery + result.distance + endSnap.distFromQuery,
+    startOffNetwork: startSnap.distFromQuery,
+    endOffNetwork: endSnap.distFromQuery,
+    steps: buildSteps(fullPath, destName)
+  };
+}
+
+function buildSteps(path, destName) {
+  const steps = [];
+  if (path.length < 2) return [{ text:'Arrive at '+destName, distance:0 }];
+  let segDist=0, prevBearing=null;
+  for (let i=0;i<path.length-1;i++) {
+    const d=haversine(path[i][0],path[i][1],path[i+1][0],path[i+1][1]);
+    const b=bearing(path[i][0],path[i][1],path[i+1][0],path[i+1][1]);
+    if (prevBearing===null) { steps.push({text:'Head '+compass(b), distance:0}); segDist=d; }
+    else {
+      let diff = ((b-prevBearing+540)%360)-180;
+      if (Math.abs(diff) >= 22) {
+        steps[steps.length-1].distance += segDist;
+        steps.push({ text: turnText(diff), distance:0 });
+        segDist = d;
+      } else segDist += d;
+    }
+    prevBearing = b;
+  }
+  steps[steps.length-1].distance += segDist;
+  steps.push({ text:'Arrive at '+destName, distance:0 });
+  return steps.filter((s,i) => s.distance > 2 || i===0 || i===steps.length-1);
+}
+
+/* ============================================================
+   DATA LOADING
+============================================================ */
+async function loadData() {
+  try {
+    const f=CFG.files, dp=CFG.dataPath;
+    const [buildings, footpaths, roads, areas, access] = await Promise.all([
+      fetchJSON(dp+f.buildings), fetchJSON(dp+f.footpaths), fetchJSON(dp+f.roads),
+      fetchJSON(dp+f.areas), fetchJSON(dp+f.accessPoints)
+    ]);
+
+    buildGraph(footpaths, roads);
+
+    // Areas
+    L.geoJSON(areas, {
+      style: { color:'rgba(240,192,64,0.4)', weight:1.5, fillColor:'transparent', fillOpacity:0, dashArray:'4 6' },
+      onEachFeature: (feature, layer) => {
+        const name = prop(feature.properties,'area_name','Area Name');
+        const desc = prop(feature.properties,'area_description','Area Description');
+        const ctr  = centroid(feature);
+        if (name && ctr) {
+          L.marker(ctr,{interactive:false}).bindTooltip(name,{permanent:true,direction:'center',className:'area-label'}).addTo(map);
+          searchIdx.push({ name, category:'Campus Area', description:desc, center:ctr, type:'area' });
+        }
+        layer.on('click', () => openAreaPopup(name, desc, ctr));
+      }
+    }).addTo(map);
+
+    // Roads & footpaths — now VISIBLE so routing can be visually verified
+    roadsLyr = L.geoJSON(roads, {
+      style: () => ({ color:'#ff7a6b', weight:3, opacity:0.65 })
+    }).addTo(map);
+    roadsLyr.eachLayer(l => l._origOpacity = 0.65);
+
+    footpathsLyr = L.geoJSON(footpaths, {
+      style: { color:'#f0c040', weight:2, opacity:0.7, dashArray:'5 5' }
+    }).addTo(map);
+    footpathsLyr.eachLayer(l => l._origOpacity = 0.7);
+
+    // Buildings
+    buildingsLyr = L.geoJSON(buildings, {
+      style: buildingStyle(),
+      onEachFeature: (feature, layer) => {
+        const name = prop(feature.properties,'building_name','Building Name');
+        const cat  = prop(feature.properties,'primary_category','Primary Category');
+        const desc = prop(feature.properties,'building_description','Building Description');
+        const img  = prop(feature.properties,'building_image','Building Image');
+        const ctr  = centroid(feature);
+        if (name && ctr) {
+          searchIdx.push({ name, category:cat, description:desc, image:img, center:ctr, type:'building', feature, layer });
+          const lm = L.marker(ctr,{interactive:false,opacity:1})
+            .bindTooltip(name,{permanent:true,direction:'center',className:'bld-label'}).addTo(map);
+          const majorCats = ['Academic','Administrative','Administration','Health','Religious'];
+          if (majorCats.includes(cat)) labelsTier1.push(lm);
+          else if (buildings.features.indexOf(feature)%2===0) labelsTier2.push(lm);
+          else labelsTier3.push(lm);
+        }
+        layer.on('click', () => openBuildingPopup(feature, layer));
+      }
+    }).addTo(map);
+
+    // Access points — smaller markers
+    L.geoJSON(access, {
+      pointToLayer: (ft,ll) => L.circleMarker(ll, { radius:3.5, fillColor:'#7aa6ff', color:'#fff', weight:1, fillOpacity:0.9 }),
+      onEachFeature: (feature, layer) => {
+        const name = prop(feature.properties,'feature_name','Feature Name');
+        const desc = prop(feature.properties,'feature_description','Feature Description');
+        const ctr  = centroid(feature);
+        if (name) {
+          layer.bindTooltip(name,{permanent:false,direction:'top',className:'ap-label'});
+          if (ctr) searchIdx.push({ name, category:'Access Point', description:desc, center:ctr, type:'access' });
+        }
+        layer.on('click', () => openAccessPopup(name, desc, ctr));
+      }
+    }).addTo(map);
+
+    try { map.fitBounds(buildingsLyr.getBounds().pad(0.08)); } catch(e) {}
+
+    applyLabelTiers();
+    map.on('zoomend', applyLabelTiers);
+    map.on('moveend', declutterLabels);
+
+    document.getElementById('loading').style.display = 'none';
+
+  } catch (err) {
+    document.getElementById('loading').innerHTML =
+      `<div id="loading-title" style="color:#e25c4a">Could not load map</div>
+       <div id="loading-sub">${err.message}<br><br>Check file names/paths in CFG match your data/ folder.</div>`;
+  }
+}
+
+/* ============================================================
+   LABEL TIERS + COLLISION DECLUTTER
+============================================================ */
+function applyLabelTiers() {
+  const z = map.getZoom();
+  labelsTier1.forEach(m => setLabelTierVisible(m, z>=15.5));
+  labelsTier2.forEach(m => setLabelTierVisible(m, z>=17));
+  labelsTier3.forEach(m => setLabelTierVisible(m, z>=18.2));
+  setTimeout(declutterLabels, 60);
+}
+function setLabelTierVisible(marker, visible) {
+  marker._tierVisible = visible;
+  const tip = marker.getTooltip && marker.getTooltip();
+  const el = tip && tip.getElement();
+  if (el) el.style.display = visible ? 'block' : 'none';
+}
+function rectsOverlap(a,b){ return !(a.right<b.left || a.left>b.right || a.bottom<b.top || a.top>b.bottom); }
+function declutterLabels() {
+  const kept = [];
+  [...labelsTier1, ...labelsTier2, ...labelsTier3].forEach(m => {
+    if (!m._tierVisible) return;
+    const tip = m.getTooltip && m.getTooltip();
+    const el = tip && tip.getElement();
+    if (!el) return;
+    el.style.visibility = 'visible';
+    const r = el.getBoundingClientRect();
+    if (r.width < 2) return;
+    const overlap = kept.some(k => rectsOverlap(r,k));
+    el.style.visibility = overlap ? 'hidden' : 'visible';
+    if (!overlap) kept.push(r);
+  });
+}
+
+/* ============================================================
+   POPUPS
+============================================================ */
+function openBuildingPopup(feature, layer) {
+  const p = feature.properties;
+  const name = prop(p,'building_name','Building Name') || 'Unknown building';
+  const cat  = prop(p,'primary_category','Primary Category');
+  const desc = prop(p,'building_description','Building Description');
+  const img  = prop(p,'building_image','Building Image');
+  const ctr  = centroid(feature);
+  const cleanImg = img ? img.replace('./','') : '';
+  const imgHtml = cleanImg
+    ? `<img class="bpop-img" src="${cleanImg}" onerror="this.outerHTML='<div class=bpop-noimg>🏛</div>'" alt="${name.replace(/"/g,'')}">`
+    : '<div class="bpop-noimg">🏛</div>';
+  const html = `<div class="bpop">${imgHtml}<div class="bpop-body">
+    <div class="bpop-name">${name}</div>
+    ${cat?`<span class="bpop-cat">${cat}</span>`:''}
+    ${desc?`<div class="bpop-desc">${desc}</div>`:''}
+    <button class="bpop-nav-btn" onclick="startNav(${ctr.lat},${ctr.lng},'${name.replace(/'/g,"\\'")}')">🧭 Navigate Here</button>
+  </div></div>`;
+  layer.bindPopup(html, { maxWidth:300, minWidth:272, autoPan:true }).openPopup();
+}
+function openAreaPopup(name, desc, ctr) {
+  if (!ctr) return;
+  const html = `<div class="bpop"><div class="bpop-body" style="padding-top:14px">
+    <div class="bpop-name">${name}</div><span class="bpop-cat area">Campus Area</span>
+    ${desc?`<div class="bpop-desc">${desc}</div>`:''}
+    <button class="bpop-nav-btn" onclick="startNav(${ctr.lat},${ctr.lng},'${name.replace(/'/g,"\\'")}')">🧭 Navigate Here</button>
+  </div></div>`;
+  L.popup({maxWidth:300,minWidth:272}).setLatLng(ctr).setContent(html).openOn(map);
+}
+function openAccessPopup(name, desc, ctr) {
+  if (!ctr) return;
+  const html = `<div class="bpop"><div class="bpop-body" style="padding-top:14px">
+    <div class="bpop-name">${name}</div><span class="bpop-cat ap">Access Point</span>
+    ${desc?`<div class="bpop-desc">${desc}</div>`:''}
+    <button class="bpop-nav-btn" onclick="startNav(${ctr.lat},${ctr.lng},'${name.replace(/'/g,"\\'")}')">🧭 Navigate Here</button>
+  </div></div>`;
+  L.popup({maxWidth:300,minWidth:272}).setLatLng(ctr).setContent(html).openOn(map);
+}
+
+/* ============================================================
+   SEARCH
+============================================================ */
+const searchEl=document.getElementById('search-input'), resultsEl=document.getElementById('search-results'), clearEl=document.getElementById('search-clear');
+searchEl.addEventListener('input', function(){
+  const q=this.value.trim().toLowerCase();
+  clearEl.style.display = q?'block':'none';
+  if (q.length<2){ resultsEl.style.display='none'; return; }
+  const hits = searchIdx.filter(b => b.name.toLowerCase().includes(q) || (b.category||'').toLowerCase().includes(q)).slice(0,10);
+  if (!hits.length){ resultsEl.style.display='none'; return; }
+  resultsEl.innerHTML = hits.map(b => `
+    <div class="sri" onclick="pickResult(${searchIdx.indexOf(b)})">
+      <div class="sri-dot ${b.type==='area'?'z':(b.type==='access'?'a':'b')}"></div>
+      <div><div class="sri-name">${b.name}</div>${b.category?`<div class="sri-cat">${b.category}</div>`:''}</div>
+    </div>`).join('');
+  resultsEl.style.display='block';
+});
+function clearSearch(){ searchEl.value=''; clearEl.style.display='none'; resultsEl.style.display='none'; searchEl.focus(); }
+function pickResult(idx){
+  resultsEl.style.display='none';
+  const b=searchIdx[idx]; if(!b||!b.center) return;
+  searchEl.value=b.name; clearEl.style.display='block';
+  map.flyTo(b.center,19,{duration:1.2});
+  setTimeout(()=>{
+    if (b.type==='building'&&b.layer) openBuildingPopup(b.feature,b.layer);
+    else if (b.type==='area') openAreaPopup(b.name,b.description,b.center);
+    else if (b.type==='access') openAccessPopup(b.name,b.description,b.center);
+  },1300);
+}
+document.addEventListener('click', e=>{
+  if (!e.target.closest('#topbar') && !e.target.closest('#search-results')) resultsEl.style.display='none';
+});
+
+/* ============================================================
+   NAVIGATION
+============================================================ */
+function startNav(toLat,toLng,name){
+  map.closePopup();
+  if (!userLatLng) locateMe(true,toLat,toLng,name);
+  else drawRoute(userLatLng.lat,userLatLng.lng,toLat,toLng,name);
+}
+
+function clearRouteVisuals() {
+  if (routeLine){ map.removeLayer(routeLine); routeLine=null; }
+  connectorLines.forEach(l=>map.removeLayer(l)); connectorLines=[];
+  if (destMarker){ map.removeLayer(destMarker); destMarker=null; }
+}
+
+function drawRoute(fLat,fLng,tLat,tLng,name){
+  clearRouteVisuals();
+  const banner = document.getElementById('offcampus-banner');
+  const disNote = document.getElementById('disconnect-note');
+  const offNote = document.getElementById('offnetwork-note');
+  disNote.style.display='none'; offNote.style.display='none'; banner.style.display='none';
+
+  const result = computeRoute(fLat,fLng,tLat,tLng,name);
+
+  destMarker = L.marker([tLat,tLng], {
+    icon: L.divIcon({ html:'<div class="dest-dot"></div>', iconSize:[11,11], iconAnchor:[5,5], className:'' })
+  }).addTo(map);
+
+  if (result.error === 'disconnected') {
+    // honest handling: show approximate straight line, clearly different style, with explanation
+    routeLine = L.polyline([[fLat,fLng],[tLat,tLng]], {
+      color:'#e25c4a', weight:3.5, opacity:0.85, dashArray:'2 8'
+    }).addTo(map);
+    map.fitBounds(routeLine.getBounds(), { padding:[50,120] });
+
+    const dStr = result.straightDist<1000 ? Math.round(result.straightDist)+' m' : (result.straightDist/1000).toFixed(1)+' km';
+    document.getElementById('route-dest').textContent = name;
+    document.getElementById('route-meta').textContent = '≈ '+dStr+' straight-line (no connected path found)';
+    disNote.textContent = '⚠ No connected path exists in the digitized network between your location and this destination — there is a gap in the underlying path data. Showing approximate direction only, not a real route.';
+    disNote.style.display = 'block';
+    routeSteps = [{ text:'Head '+compass(bearing(fLat,fLng,tLat,tLng))+' toward '+name+' (approximate — not following a digitized path)', distance:result.straightDist }];
+    currentStep = 0;
+    renderSteps();
+    document.getElementById('route-panel').style.display='block';
+    return;
+  }
+
+  if (result.error === 'too-far' || result.error === 'no-network') {
+    toast('Too far from the campus path network to calculate a route', '#e25c4a', 3500);
+    return;
+  }
+
+  // Real route found
+  routeLine = L.polyline(result.networkPath, { color:'#4CAF82', weight:5, opacity:1 }).addTo(map);
+
+  // connector segments (raw point -> snapped point) drawn distinctly if non-trivial
+  const startSeg = [[fLat,fLng], result.networkPath[0]];
+  const endSeg   = [result.networkPath[result.networkPath.length-1], [tLat,tLng]];
+  if (result.startOffNetwork > 5) connectorLines.push(L.polyline(startSeg,{color:'#9fb0bf',weight:3,opacity:0.8,dashArray:'2 6'}).addTo(map));
+  if (result.endOffNetwork > 5)   connectorLines.push(L.polyline(endSeg,{color:'#9fb0bf',weight:3,opacity:0.8,dashArray:'2 6'}).addTo(map));
+
+  const allBounds = L.latLngBounds(result.path);
+  map.fitBounds(allBounds, { padding:[50,120] });
+
+  const dist = result.distance;
+  const dStr = dist<1000 ? Math.round(dist)+' m' : (dist/1000).toFixed(1)+' km';
+  const mins = Math.max(1, Math.ceil(dist/80));
+
+  routeSteps = result.steps; currentStep = 0;
+  document.getElementById('route-dest').textContent = name;
+  document.getElementById('route-meta').textContent = dStr+' · ~'+mins+' min walk · along campus paths';
+
+  let notes = [];
+  if (result.startOffNetwork > CFG.offCampusThresholdM) {
+    notes.push(`You're about ${(result.startOffNetwork/1000).toFixed(1)} km from the nearest digitized path.`);
+    banner.textContent = `📍 You appear to be outside MOUAU campus (≈${(result.startOffNetwork/1000).toFixed(1)} km from the nearest campus path). This app navigates within the campus network — directions will follow your digitized paths once you're near campus.`;
+    banner.style.display = 'block';
+  } else if (result.startOffNetwork > 12) {
+    notes.push(`${Math.round(result.startOffNetwork)} m to reach the nearest path.`);
+  }
+  if (result.endOffNetwork > 12) notes.push(`Destination is ${Math.round(result.endOffNetwork)} m from the nearest path.`);
+  if (notes.length){ offNote.textContent = notes.join(' '); offNote.style.display='block'; }
+
+  renderSteps();
+  document.getElementById('route-panel').style.display='block';
+  if (voiceOn && routeSteps.length) speak('Starting navigation to '+name+'. '+routeSteps[0].text);
+}
+
+function renderSteps(){
+  const list=document.getElementById('steps-list');
+  list.innerHTML = routeSteps.map((s,i)=>`
+    <li class="${i===currentStep?'current':''}" id="step-${i}">
+      <span class="snum ${i===currentStep?'current':''}">${i+1}</span>
+      <div><div>${s.text}</div>${s.distance>3?`<div class="sdist">${Math.round(s.distance)} m</div>`:''}</div>
+    </li>`).join('');
+  document.getElementById('prev-step').disabled = currentStep===0;
+  document.getElementById('next-step').textContent = currentStep>=routeSteps.length-1?'Done ✓':'Next ▶';
+  const el=document.getElementById('step-'+currentStep); if(el) el.scrollIntoView({block:'nearest'});
+}
+function changeStep(dir){
+  const next=currentStep+dir;
+  if (next<0) return;
+  if (next>routeSteps.length-1){ toast('You have reached your destination','#4CAF82',2500); return; }
+  currentStep=next; renderSteps();
+  if (voiceOn) speak(routeSteps[currentStep].text);
+}
+function closeRoute(){
+  clearRouteVisuals();
+  if (speech) speech.cancel();
+  document.getElementById('route-panel').style.display='none';
+  document.getElementById('offcampus-banner').style.display='none';
+  routeSteps=[]; currentStep=0;
+}
+
+/* ============================================================
+   VOICE
+============================================================ */
+function toggleVoice(){
+  voiceOn=!voiceOn;
+  document.getElementById('voice-toggle').classList.toggle('on',voiceOn);
+  if (voiceOn) speak('Voice directions on'); else if (speech) speech.cancel();
+}
+function speak(text){
+  if (!voiceOn || !speech) return;
+  speech.cancel();
+  const u=new SpeechSynthesisUtterance(text); u.rate=0.95; speech.speak(u);
+}
+
+/* ============================================================
+   GEOLOCATION
+============================================================ */
+function locateMe(thenNav,toLat,toLng,name){
+  if (!navigator.geolocation){ toast('Geolocation not supported on this device'); return; }
+  navigator.geolocation.getCurrentPosition(
+    pos => {
+      userLatLng = L.latLng(pos.coords.latitude, pos.coords.longitude);
+      const acc = pos.coords.accuracy;
+      if (userMarker) map.removeLayer(userMarker);
+      if (userAccCircle) map.removeLayer(userAccCircle);
+      userAccCircle = L.circle(userLatLng, { radius:acc, color:'#4CAF82', weight:1, fillColor:'#4CAF82', fillOpacity:0.08 }).addTo(map);
+      const icon = L.divIcon({ html:'<div class="user-dot"><div class="user-pulse"></div><div class="user-core"></div></div>', iconSize:[18,18], iconAnchor:[9,9], className:'' });
+      userMarker = L.marker(userLatLng,{icon}).addTo(map).bindTooltip('You are here (±'+Math.round(acc)+'m)',{direction:'top'});
+
+      if (thenNav && toLat!==undefined) drawRoute(userLatLng.lat,userLatLng.lng,toLat,toLng,name);
+      else {
+        map.flyTo(userLatLng,17,{duration:1});
+        toast('📍 Location accuracy: ±'+Math.round(acc)+' m', acc>100?'#e25c4a':'#4CAF82', 3000);
+      }
+    },
+    err => toast('Could not get your location: '+err.message, '#e25c4a', 4000),
+    { enableHighAccuracy:true, timeout:12000, maximumAge:0 }
+  );
+}
+
+/* ============================================================
+   START
+============================================================ */
+loadData();
+</script>
+</body>
+</html>
